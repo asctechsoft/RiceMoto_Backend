@@ -1,0 +1,226 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum Plan {
+  FREE
+  PREMIUM
+}
+
+enum VehicleRole {
+  OWNER
+  EDITOR
+  VIEWER
+}
+
+enum ExpenseType {
+  FUEL
+  PARTS
+  REPAIR
+  ADMIN
+}
+
+enum ReminderType {
+  KM_BASED
+  DATE_BASED
+}
+
+enum ReminderStatus {
+  ACTIVE
+  DUE_SOON
+  OVERDUE
+  COMPLETED
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+}
+
+enum NotificationType {
+  REMINDER_DUE
+  EXPENSE_ADDED
+  INVITATION_RECEIVED
+  INVITATION_ACCEPTED
+  SYSTEM
+}
+
+enum ScanStatus {
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+// ─── Models ───────────────────────────────────────────────────────────────────
+
+model User {
+  id                   String    @id @default(uuid())
+  firebaseUid          String?   @unique
+  phone                String?   @unique
+  email                String?   @unique
+  name                 String?
+  avatarUrl            String?
+  plan                 Plan      @default(FREE)
+  fcmToken             String?
+  notifyReminders      Boolean   @default(true)
+  notifyExpenses       Boolean   @default(true)
+  notifyInvitations    Boolean   @default(true)
+  deletionScheduledAt  DateTime?
+  refreshToken         String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  vehicles             Vehicle[]
+  vehicleMembers       VehicleMember[]
+  expenses             Expense[]
+  sentInvitations      Invitation[]    @relation("InvitedBy")
+  receivedInvitations  Invitation[]    @relation("InvitedUser")
+  notifications        Notification[]
+  scanUsages           ScanUsage[]
+
+  @@map("users")
+}
+
+model Vehicle {
+  id          String   @id @default(uuid())
+  ownerId     String
+  name        String
+  brand       String?
+  model       String?
+  year        Int?
+  licensePlate String?
+  currentKm   Int      @default(0)
+  isActive    Boolean  @default(true)
+  deletedAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  owner       User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  members     VehicleMember[]
+  expenses    Expense[]
+  reminders   Reminder[]
+  invitations Invitation[]
+
+  @@map("vehicles")
+}
+
+model VehicleMember {
+  id        String      @id @default(uuid())
+  vehicleId String
+  userId    String
+  role      VehicleRole @default(VIEWER)
+  createdAt DateTime    @default(now())
+
+  vehicle   Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([vehicleId, userId])
+  @@map("vehicle_members")
+}
+
+model Expense {
+  id            String      @id @default(uuid())
+  vehicleId     String
+  userId        String
+  type          ExpenseType
+  amount        Int
+  odometerKm    Int?
+  liters        Float?
+  fuelEfficiency Float?
+  stationName   String?
+  shopName      String?
+  partName      String?
+  notes         String?
+  receiptUrl    String?
+  expenseDate   DateTime    @default(now())
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  vehicle       Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  user          User    @relation(fields: [userId], references: [id])
+
+  @@map("expenses")
+}
+
+model Reminder {
+  id             String         @id @default(uuid())
+  vehicleId      String
+  name           String
+  type           ReminderType
+  status         ReminderStatus @default(ACTIVE)
+  thresholdKm    Int?
+  lastResetKm    Int?
+  warnBeforeKm   Int?
+  thresholdDays  Int?
+  dueDate        DateTime?
+  warnBeforeDays Int?
+  lastResetDate  DateTime?
+  isDefault      Boolean        @default(false)
+  notes          String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  vehicle        Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@map("reminders")
+}
+
+model Invitation {
+  id          String           @id @default(uuid())
+  vehicleId   String
+  invitedById String
+  invitedUserId String?
+  invitedPhone String?
+  invitedEmail String?
+  role        VehicleRole      @default(VIEWER)
+  status      InvitationStatus @default(PENDING)
+  token       String           @unique @default(uuid())
+  expiresAt   DateTime
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  vehicle     Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  invitedBy   User    @relation("InvitedBy", fields: [invitedById], references: [id])
+  invitedUser User?   @relation("InvitedUser", fields: [invitedUserId], references: [id])
+
+  @@map("invitations")
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  type      NotificationType
+  title     String
+  body      String
+  data      Json?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+model ScanUsage {
+  id        String     @id @default(uuid())
+  userId    String
+  month     Int
+  year      Int
+  count     Int        @default(0)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, month, year])
+  @@map("scan_usages")
+}
