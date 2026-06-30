@@ -9,6 +9,10 @@
 .env.production
 .env.local
 
+# Firebase service account keys (contain private keys — never commit)
+*-firebase-adminsdk*.json
+ricemoto-firebase-adminsdk.json
+
 # Logs
 logs
 *.log
